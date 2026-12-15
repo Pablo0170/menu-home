@@ -4,7 +4,7 @@
 // y ofertas de la semana), así que el catálogo es parcial.
 import { writeFile, mkdir } from 'node:fs/promises';
 
-const API = 'https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=1000&offset=0&q=';
+const API = 'https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=250&offset=0&q=';
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 // Términos de búsqueda: comida, despensa, droguería y hogar
@@ -26,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function search(q) {
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(API + encodeURIComponent(q), { headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Accept-Language': 'es-ES' } });
+      const r = await fetch(API + encodeURIComponent(q), { headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Accept-Language': 'es-ES' }, signal: AbortSignal.timeout(25000) });
       if (r.ok) return (await r.json()).items || [];
     } catch {}
     await sleep(2000 * (i + 1));
@@ -51,8 +51,10 @@ function parsePack(t) {
 }
 
 const byId = new Map();
+let done = 0;
 for (const term of TERMS) {
   const items = await search(term);
+  if (++done % 20 === 0) console.log(`${done}/${TERMS.length} búsquedas, ${byId.size} productos`);
   for (const it of items) {
     const g = it.gridbox?.data;
     if (!g || g.category !== 'Food') continue;           // alimentación + droguería en tienda

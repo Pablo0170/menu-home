@@ -31,6 +31,7 @@
     <button data-v="plan" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span>Planificar</span></button>
     <button data-v="menu"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Menú</span><i id="nMenu"></i></button>
     <button data-v="compra"><svg viewBox="0 0 24 24"><path d="M3 5h2l2 11h11l2-8H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg><span>Compra</span><i id="nCompra"></i></button>
+    <button data-v="super"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9h16v11H4zM9 20v-6h6v6"/></svg><span>Súper</span></button>
   </nav>
 </header>
 
@@ -45,6 +46,7 @@
     <div class="install" id="install" hidden>
       <div><b>Instálala como una app</b><span id="installTxt"></span></div>
       <button id="installBtn">Instalar</button>
+      <button class="x" id="installX" aria-label="No volver a mostrar">×</button>
     </div>
 
     <div class="grid">
@@ -100,7 +102,7 @@
         <h2>Supermercado</h2>
         <div class="chips" id="stores"></div>
         <p class="hint" id="dataInfo">Cargando catálogo…</p>
-        <label class="switch"><input type="checkbox" id="pantry"><span>Ya tengo aceite, sal, especias y harina en casa</span></label>
+        <p class="hint">Lo que ya tienes en casa lo apuntas en la pestaña Compra y no se cuenta.</p>
       </article>
     </div>
 
@@ -120,6 +122,28 @@
     </div>
   </section>
 
+  <!-- SÚPER -->
+  <section id="v-super" class="view" hidden>
+    <div class="seg" id="storePick" role="radiogroup" aria-label="Supermercado"></div>
+    <div class="search"><input id="q" type="search" placeholder="Buscar producto (ej. leche, lejía, papel)" autocomplete="off" enterkeyhint="search"></div>
+    <div class="chips" id="supFilter">
+      <button data-f="all" aria-pressed="true">Todo</button>
+      <button data-f="offers">Ofertas y bajadas</button>
+      <button data-f="mine">Mis productos</button>
+    </div>
+    <p class="hint" id="supInfo"></p>
+    <div id="supList"></div>
+    <article class="card">
+      <h2>¿No lo encuentras? Añádelo tú</h2>
+      <form class="add wrap" id="customForm">
+        <input id="cuName" placeholder="Producto (ej. fregona)" required autocomplete="off">
+        <input id="cuPrice" class="pr" type="text" inputmode="decimal" placeholder="€" required>
+        <select id="cuStore"><option value="mercadona">Mercadona</option><option value="lidl">Lidl</option><option value="otro">Otra tienda</option></select>
+        <button>Guardar y añadir a la lista</button>
+      </form>
+    </article>
+  </section>
+
   <!-- COMPRA -->
   <section id="v-compra" class="view" hidden>
     <div class="money-bar" id="buyBar"></div>
@@ -127,11 +151,26 @@
       <button id="copy">Copiar lista</button>
       <button id="uncheck">Desmarcar todo</button>
     </div>
+
     <div id="buyList"></div>
     <div class="empty" id="buyEmpty" hidden>
       <p>Crea un menú y aquí aparecerá la lista de la compra.</p>
       <button class="big" data-go="plan">Ir a planificar</button>
     </div>
+    <div class="grid two">
+      <article class="card">
+        <h2>Ya tengo en casa</h2>
+        <p class="hint">Escribe lo que no necesitas comprar, por ejemplo “leche”, “aceite” o “ketchup”. Se quita de la cesta.</p>
+        <form class="add" id="haveForm"><input id="haveIn" placeholder="Ej. leche semidesnatada" autocomplete="off" enterkeyhint="done"><button>Añadir</button></form>
+        <div class="chips have" id="haveList"></div>
+      </article>
+      <article class="card">
+        <h2>Apuntar para comprar</h2>
+        <p class="hint">Cosas que no salen en las recetas: bolsas de basura, papel higiénico… El precio es opcional.</p>
+        <form class="add" id="noteForm"><input id="noteIn" placeholder="Ej. bolsas de basura" autocomplete="off"><input id="notePr" class="pr" type="text" inputmode="decimal" placeholder="€"><button>Apuntar</button></form>
+      </article>
+    </div>
+
     <p class="source" id="source"></p>
   </section>
 </main>
