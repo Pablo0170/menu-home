@@ -5,7 +5,7 @@ const STORES = [
 // menu: sirve para las recetas (catálogo completo) · los demás solo se ven en la pestaña Súper
   { id: 'mercadona', name: 'Mercadona', file: 'data/mercadona.json', ready: true, menu: true },
   // Lidl bloquea la descarga automática de su web: se apuntan a mano sus ofertas
-  { id: 'lidl', name: 'Lidl', ready: true, menu: false, link: 'https://www.lidl.es/c/store/ofertas-semanales/a10089449' },
+  { id: 'lidl', name: 'Lidl', ready: false, menu: false, link: 'https://www.lidl.es/c/store/ofertas-semanales/a10089449' },
   { id: 'dia', name: 'Dia', ready: false },
   { id: 'carrefour', name: 'Carrefour', ready: false },
 ];
@@ -476,6 +476,7 @@ function prodRow(p, store) {
     <button class="plus ${on ? 'on' : ''}" data-add="${esc(p.id)}" data-store="${esc(store)}" aria-label="${on ? 'Ya en la lista' : 'Añadir a la lista'}">${on ? '✓' : '+'}</button></div>`;
 }
 async function renderSuper() {
+  $('#storePick').hidden = STORES.filter(s => s.ready).length < 2;
   $('#storePick').innerHTML = STORES.filter(s => s.ready).map(s => `<button role="radio" data-sp="${s.id}" aria-checked="${s.id === supStore}">${esc(s.name)}</button>`).join('');
   $$('#supFilter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === supFilter)));
   const c = await getCat(supStore);
