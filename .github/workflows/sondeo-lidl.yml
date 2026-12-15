@@ -8,20 +8,23 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          S="https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=40&offset=0"
-          for q in platano pollo aceite yogur detergente; do curl -s -A "$UA" "$S&q=$q" > q_$q.json; done
-          for p in c/frescos-frutas-y-verduras/s10089404 c/alimentacion/s10068374 c/megaprecios-lidl-compara-articulos-calidad-precio/s10089417 c/descubre-nuevas-ofertas-cada-semana-folletos-lidl/s10087402 c/frescos-carne/s10089402; do
-            f=$(echo $p | tr '/' '_'); curl -sL -A "$UA" "https://www.lidl.es/$p" > $f.html; done
+          S="https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=1000"
+          for o in 0 1000 2000 3000 4000 5000 6000; do curl -s -A "$UA" "$S&offset=$o" > p_$o.json; done
           python3 - <<'PY'
-          import json,glob,re
-          for f in sorted(glob.glob('q_*.json')):
-              a=json.load(open(f)); its=a.get('items',[])
-              print('Q',f,a.get('numFound'),[ (i['gridbox']['data'].get('fullTitle'), i['gridbox']['data'].get('price',{}).get('price'), i['gridbox']['data'].get('category','')[:50]) for i in its[:8]])
-          for f in sorted(glob.glob('*.html')):
-              h=open(f,errors='ignore').read()
-              print('PAGE',f,len(h),'fullTitle:',h.count('fullTitle'),'price":',h.count('"price"'),'gridbox',h.count('gridbox'))
-              print('  apis', sorted(set(re.findall(r'/q/api/[a-zA-Z0-9_/?=&.%-]{0,160}',h)))[:15])
-              print('  cats', sorted(set(re.findall(r'category[._]id[=:"\s]*([0-9]{6,})',h)))[:15])
-              print('  titles', re.findall(r'fullTitle&quot;:&quot;(.{0,60}?)&quot;',h)[:10], re.findall(r'"fullTitle":"(.{0,60}?)"',h)[:10])
-              print('  links', sorted(set(re.findall(r'href="(/[a-z]/[^"]{3,90})"',h)))[:60])
+          import json,glob
+          from collections import Counter
+          items=[]
+          for f in glob.glob('p_*.json'): items+=json.load(open(f)).get('items',[])
+          print('TOTAL',len(items))
+          food=[i['gridbox']['data'] for i in items if i['gridbox']['data'].get('category')=='Food']
+          print('FOOD',len(food))
+          c=Counter(); 
+          for g in food: c[(g.get('keyfacts') or {}).get('wonCategoryPrimary','?')]+=1
+          print('WON',c.most_common(50))
+          disc=[g for g in food if (g.get('price') or {}).get('discount') or (g.get('price') or {}).get('oldPrice')]
+          print('FOODOFFERS',len(disc))
+          for g in disc[:6]: print('OFF',g.get('fullTitle'),json.dumps(g.get('price'),ensure_ascii=False)[:700],json.dumps(g.get('ribbons'),ensure_ascii=False)[:300], json.dumps(g.get('lidlPlus'),ensure_ascii=False)[:300])
+          for g in food[:15]: print('EX',g.get('fullTitle'),'|',json.dumps(g.get('price',{}).get('packaging'),ensure_ascii=False),'|',g.get('price',{}).get('price'),'|',json.dumps(g.get('price',{}).get('basePrice'),ensure_ascii=False)[:150],'|',g.get('canonicalUrl'),'|', json.dumps(g.get('stockAvailability',{}).get('badgeInfo'),ensure_ascii=False)[:120])
+          print('KEYS',sorted(food[0].keys()))
+          print('PRICEKEYS',sorted(set(k for g in food for k in (g.get('price') or {}).keys())))
           PY
