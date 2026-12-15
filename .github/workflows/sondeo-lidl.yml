@@ -1,0 +1,24 @@
+name: Sondeo Lidl (temporal)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          for u in \
+            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&offset=0" \
+            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&offset=0&q=leche" \
+            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&category.id=10068374" \
+            "https://www.lidl.es/" \
+            "https://www.lidl.es/c/ofertas/s10017937" \
+            "https://www.lidl.es/es/ofertas" \
+            "https://www.lidl.es/q/api/offers" \
+            "https://www.lidl.es/sitemap.xml" ; do
+            echo "=================== $u"
+            curl -sL -A "$UA" -H "Accept-Language: es-ES" -o /tmp/o -w "HTTP %{http_code} %{content_type} %{size_download} final=%{url_effective}\n" "$u"
+            head -c 1500 /tmp/o | tr '\n' ' '; echo
+            grep -o 'href="[^"]*\(oferta\|/c/\|/h/\)[^"]*"' /tmp/o | sort -u | head -40
+          done
