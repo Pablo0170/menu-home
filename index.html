@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Menú de casa</title>
+<meta name="description" content="Menú semanal para la familia con recetas y lista de la compra con productos y precios reales de Mercadona.">
+<meta name="theme-color" content="#d9431e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Menú de casa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="36" height="36">
+    <div>
+      <b>Menú de casa</b>
+      <small id="topSum">Planifica la semana</small>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Secciones">
+    <button data-v="plan" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg><span>Planificar</span></button>
+    <button data-v="menu"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Menú</span><i id="nMenu"></i></button>
+    <button data-v="compra"><svg viewBox="0 0 24 24"><path d="M3 5h2l2 11h11l2-8H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg><span>Compra</span><i id="nCompra"></i></button>
+  </nav>
+</header>
+
+<main>
+  <!-- PLANIFICAR -->
+  <section id="v-plan" class="view">
+    <div class="hero">
+      <h1>¿Qué comemos esta semana?</h1>
+      <p>Elige cuántos sois y cuánto quieres gastar. La app prepara el menú, las recetas y la lista de la compra con productos que existen en el súper, a su precio de hoy.</p>
+    </div>
+
+    <div class="install" id="install" hidden>
+      <div><b>Instálala como una app</b><span id="installTxt"></span></div>
+      <button id="installBtn">Instalar</button>
+    </div>
+
+    <div class="grid">
+      <article class="card">
+        <h2>Comensales</h2>
+        <div class="row">
+          <div class="step" data-k="diners"><button aria-label="Menos">−</button><output id="diners">4</output><button aria-label="Más">+</button></div>
+          <span class="hint">personas en cada comida</span>
+        </div>
+        <div class="chips" id="dinerPresets"></div>
+      </article>
+
+      <article class="card">
+        <h2>Presupuesto semanal</h2>
+        <div class="row">
+          <label class="money"><input id="budget" type="number" inputmode="decimal" min="10" max="400" step="5"><span>€</span></label>
+          <span class="hint" id="perServ"></span>
+        </div>
+        <input id="budgetRange" type="range" min="20" max="300" step="5" aria-label="Presupuesto">
+      </article>
+
+      <article class="card">
+        <h2>Días y comidas</h2>
+        <div class="seg" id="days" role="radiogroup" aria-label="Días">
+          <button data-d="5" role="radio">Lunes a viernes</button>
+          <button data-d="7" role="radio">Semana entera</button>
+        </div>
+        <div class="chips" id="turns">
+          <button data-t="desayuno">Desayuno</button>
+          <button data-t="comida">Comida</button>
+          <button data-t="cena">Cena</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Cómo queréis comer</h2>
+        <div class="chips" id="styles">
+          <button data-s="equilibrado">Equilibrado</button>
+          <button data-s="economica">Lo más barato</button>
+          <button data-s="saludable">Saludable</button>
+          <button data-s="rapida">Rápido de hacer</button>
+          <button data-s="tiempo">Guisos de siempre</button>
+        </div>
+        <h3>Evitar</h3>
+        <div class="chips" id="diet">
+          <button data-x="pescado">Pescado</button>
+          <button data-x="cerdo">Cerdo</button>
+          <button data-x="carne">Toda la carne</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Supermercado</h2>
+        <div class="chips" id="stores"></div>
+        <p class="hint" id="dataInfo">Cargando catálogo…</p>
+        <label class="switch"><input type="checkbox" id="pantry"><span>Ya tengo aceite, sal, especias y harina en casa</span></label>
+      </article>
+    </div>
+
+    <div class="cta">
+      <button class="big" id="gen">Crear menú de la semana</button>
+    </div>
+  </section>
+
+  <!-- MENÚ -->
+  <section id="v-menu" class="view" hidden>
+    <div class="money-bar" id="menuBar"></div>
+    <div class="scroll daypick" id="dayPick"></div>
+    <div id="menuList"></div>
+    <div class="empty" id="menuEmpty" hidden>
+      <p>Todavía no hay menú.</p>
+      <button class="big" data-go="plan">Ir a planificar</button>
+    </div>
+  </section>
+
+  <!-- COMPRA -->
+  <section id="v-compra" class="view" hidden>
+    <div class="money-bar" id="buyBar"></div>
+    <div class="tools">
+      <button id="copy">Copiar lista</button>
+      <button id="uncheck">Desmarcar todo</button>
+    </div>
+    <div id="buyList"></div>
+    <div class="empty" id="buyEmpty" hidden>
+      <p>Crea un menú y aquí aparecerá la lista de la compra.</p>
+      <button class="big" data-go="plan">Ir a planificar</button>
+    </div>
+    <p class="source" id="source"></p>
+  </section>
+</main>
+
+<dialog id="sheet"><div id="sheetBody"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="recetas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

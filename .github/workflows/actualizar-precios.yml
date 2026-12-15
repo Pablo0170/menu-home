@@ -1,0 +1,44 @@
+name: Actualizar precios y publicar
+
+on:
+  schedule:
+    - cron: '30 4 * * *'   # cada día, de madrugada (hora de España)
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar catálogo de Mercadona
+        if: github.event_name != 'push' || hashFiles('data/mercadona.json') == ''
+        run: node scripts/fetch-mercadona.mjs
+      - name: Guardar precios nuevos
+        run: |
+          if [ -n "$(git status --porcelain data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data
+            git commit -m "Precios actualizados $(date -u +%F)"
+            git push
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
