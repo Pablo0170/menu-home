@@ -1,0 +1,15 @@
+name: Sondeo Lidl (temporal)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          for fs in 3 40 250 1000; do
+            curl -s --max-time 60 -A "$UA" -o o.json -w "fs=$fs HTTP %{http_code} %{size_download}B %{time_total}s\n" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=$fs&offset=0&q=aceite"
+            head -c 200 o.json; echo
+          done
+          curl -s --compressed --max-time 60 -A "$UA" -H "Accept: application/json" -H "Accept-Language: es-ES" -o o.json -w "compressed+headers HTTP %{http_code} %{size_download}B %{time_total}s\n" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=40&offset=0&q=aceite"; head -c 200 o.json; echo
