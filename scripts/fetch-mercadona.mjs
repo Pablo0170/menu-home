@@ -7,11 +7,8 @@ const BASE = 'https://tienda.mercadona.es/api';
 const WH = process.env.WH || '';
 const q = `?lang=es${WH ? `&wh=${WH}` : ''}`;
 
-// Secciones que no son comida o no sirven para cocinar
-const SKIP = new Set([
-  'Bebé', 'Cuidado del cabello', 'Cuidado facial y corporal', 'Fitoterapia y parafarmacia',
-  'Limpieza y hogar', 'Maquillaje', 'Mascotas', 'Bodega', 'Agua y refrescos',
-]);
+// Se descargan todas las secciones (comida, droguería, limpieza y hogar) para la pestaña Súper
+const SKIP = new Set([]);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(path, tries = 4) {

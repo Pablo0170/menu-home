@@ -31,6 +31,10 @@ jobs:
       - name: Descargar catálogo de Mercadona
         if: github.event_name != 'push' || hashFiles('data/mercadona.json') == ''
         run: node scripts/fetch-mercadona.mjs
+      - name: Descargar productos y ofertas de Lidl
+        if: github.event_name != 'push' || hashFiles('data/lidl.json') == ''
+        continue-on-error: true
+        run: node scripts/fetch-lidl.mjs
       - name: Guardar precios nuevos
         run: |
           if [ -n "$(git status --porcelain data)" ]; then
