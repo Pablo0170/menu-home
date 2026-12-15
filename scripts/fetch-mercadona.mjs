@@ -48,6 +48,7 @@ function toProduct(p, aisle, sub) {
     rf: pi.reference_format || '',
     o: (pi.price_decreased && prev && prev > price) ? prev : null, // precio anterior si ha bajado
     url: p.share_url || `https://tienda.mercadona.es/product/${p.id}`,
+    img: p.thumbnail || null, // foto del producto (servida por Mercadona)
   };
 }
 

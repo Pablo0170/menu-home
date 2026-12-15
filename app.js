@@ -9,6 +9,18 @@ const STORES = [
   { id: 'dia', name: 'Dia', ready: false },
   { id: 'carrefour', name: 'Carrefour', ready: false },
 ];
+const AISLE_ICON = {
+  'Aceite, especias y salsas': '🫒', 'Agua y refrescos': '🥤', 'Aperitivos': '🥨', 'Arroz, legumbres y pasta': '🍝',
+  'Azúcar, caramelos y chocolate': '🍫', 'Bebé': '🍼', 'Bodega': '🍷', 'Cacao, café e infusiones': '☕', 'Carne': '🥩',
+  'Cereales y galletas': '🥣', 'Charcutería y quesos': '🧀', 'Congelados': '🧊', 'Conservas, caldos y cremas': '🥫',
+  'Cuidado del cabello': '💇', 'Cuidado facial y corporal': '🧴', 'Fitoterapia y parafarmacia': '🌿', 'Fruta y verdura': '🥦',
+  'Huevos, leche y mantequilla': '🥚', 'Limpieza y hogar': '🧽', 'Maquillaje': '💄', 'Marisco y pescado': '🐟', 'Mascotas': '🐾',
+  'Panadería y pastelería': '🥖', 'Pizzas y platos preparados': '🍕', 'Postres y yogures': '🍮', 'Zumos': '🧃',
+  'Apuntado aparte': '📝', 'Mis productos': '⭐', 'No encontrado': '❔',
+};
+const icon = a => `<span class="ico" aria-hidden="true">${AISLE_ICON[a] || '🛒'}</span>`;
+const STORE_COLOR = { mercadona: '#00a04a', lidl: '#0050aa', dia: '#e30613', carrefour: '#004e9f' };
+const DAY_COLOR = ['#f6b8b8', '#f9d29b', '#f3e79b', '#b9e4b4', '#a9d6f0', '#c7b9ef', '#f2b8de'];
 const STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'con', 'sin', 'a', 'al', 'para', 'por']);
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const TURNOS = ['desayuno', 'comida', 'cena'];
@@ -248,10 +260,10 @@ function renderMenu() {
   moneyBar($('#menuBar'), shop.total, 'Coste de la compra');
   updateCounts(shop);
   $('#dayPick').innerHTML = [['all', 'Toda la semana'], ...plan.days.map((d, i) => [String(i), d.name])]
-    .map(([v, t]) => `<button data-day="${v}" aria-pressed="${dayFilter === v}">${t}</button>`).join('');
+    .map(([v, t]) => `<button data-day="${v}" aria-pressed="${dayFilter === v}"${v !== 'all' ? ` style="--day:${DAY_COLOR[+v % 7]}"` : ''}>${t}</button>`).join('');
   $('#menuList').innerHTML = plan.days.map((day, di) => {
     if (dayFilter !== 'all' && dayFilter !== String(di)) return '';
-    return `<section class="day"><h2>${day.name}</h2><div class="meals">${day.meals.map((m, mi) => {
+    return `<section class="day" style="--day:${DAY_COLOR[di % 7]}"><h2>${day.name}</h2><div class="meals">${day.meals.map((m, mi) => {
       const r = R[m.rid]; if (!r) return '';
       const c = dishCost(r, m.d);
       return `<article class="meal ${m.pin ? 'pin' : ''}">
@@ -299,11 +311,11 @@ function renderCompra() {
   };
   let html = order.map(g => {
     const sum = groups[g].reduce((a, it) => a + (it.best?.cost || 0), 0);
-    return `<section class="aisle"><h2><span>${esc(g)}</span><span>${eur(sum)}</span></h2>${groups[g].map(row).join('')}</section>`;
+    return `<section class="aisle"><h2><span>${icon(g)}${esc(g)}</span><span>${eur(sum)}</span></h2>${groups[g].map(row).join('')}</section>`;
   }).join('');
   if (extras.length) {
     const sum = extras.reduce((a, x) => a + (x.p || 0) * (x.qty || 1), 0);
-    html = `<section class="aisle"><h2><span>Apuntado aparte</span><span>${eur(sum)}</span></h2>${extras.map((x, i) => {
+    html = `<section class="aisle"><h2><span>${icon('Apuntado aparte')}Apuntado aparte</span><span>${eur(sum)}</span></h2>${extras.map((x, i) => {
       const done = !!checked['x' + x.id];
       return `<label class="item ${done ? 'done' : ''}"><input type="checkbox" data-check="x${esc(x.id)}" ${done ? 'checked' : ''}>
         <div><div class="nm">${x.qty > 1 ? x.qty + ' × ' : ''}${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.n)}</a>` : esc(x.n)}</div>
@@ -470,14 +482,13 @@ const inList = id => extras.some(x => x.pid === id);
 function prodRow(p, store) {
   const on = inList(p.id);
   const off = p.o ? `<span class="offer">${p.pct ? '-' + p.pct + '%' : esc(p.tag || 'Ha bajado')}</span>` : (p.lp ? '<span class="offer lp">Lidl Plus</span>' : '');
-  return `<div class="prod"><div><div class="nm">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.n)}</a>` : esc(p.n)}${off}</div>
+  return `<div class="prod">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" width="52" height="52">` : `<span class="noimg">${AISLE_ICON[p.a] || '🛒'}</span>`}<div><div class="nm">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.n)}</a>` : esc(p.n)}${off}</div>
     <div class="meta">${esc(p.f || '')}${p.r ? ` · ${eur(p.r)}/${esc(p.rf || 'kg')}` : ''}</div></div>
     <div class="pr">${eur(p.p)}${p.o ? `<s>${eur(p.o)}</s>` : ''}</div>
     <button class="plus ${on ? 'on' : ''}" data-add="${esc(p.id)}" data-store="${esc(store)}" aria-label="${on ? 'Ya en la lista' : 'Añadir a la lista'}">${on ? '✓' : '+'}</button></div>`;
 }
 async function renderSuper() {
-  $('#storePick').hidden = STORES.filter(s => s.ready).length < 2;
-  $('#storePick').innerHTML = STORES.filter(s => s.ready).map(s => `<button role="radio" data-sp="${s.id}" aria-checked="${s.id === supStore}">${esc(s.name)}</button>`).join('');
+  $('#storePick').innerHTML = STORES.filter(s => s.ready).map(s => `<button role="radio" data-sp="${s.id}" aria-checked="${s.id === supStore}"><span class="dot" style="background:${STORE_COLOR[s.id] || '#888'}"></span>${esc(s.name)}</button>`).join('');
   $$('#supFilter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === supFilter)));
   const c = await getCat(supStore);
   $('#cuStore').value = supStore;
@@ -509,7 +520,7 @@ async function renderSuper() {
   for (const p of list) (groups[p.a] ??= []).push(p);
   $('#supList').innerHTML = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'es')).map(a => {
     const key = supStore + ':' + a, open = !!supOpen[key];
-    return `<details class="aisle" data-aisle="${esc(key)}" ${open ? 'open' : ''}><summary>${esc(a)}<small>${groups[a].length} productos${groups[a].some(p => p.o) ? ' · con ofertas' : ''}</small></summary>${open ? groups[a].map(p => prodRow(p, supStore)).join('') : ''}</details>`;
+    return `<details class="aisle" data-aisle="${esc(key)}" ${open ? 'open' : ''}><summary>${icon(a)}<span>${esc(a)}<small>${groups[a].length} productos${groups[a].some(p => p.o) ? ' · con ofertas' : ''}</small></span></summary>${open ? groups[a].map(p => prodRow(p, supStore)).join('') : ''}</details>`;
   }).join('');
 }
 $('#storePick').addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if (b) { supStore = b.dataset.sp; supLimit = 120; renderSuper(); } });
