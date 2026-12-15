@@ -21,7 +21,7 @@ mermelada miel aceitunas frutos secos patatas fritas snack pizza congelado helad
 zumo agua refresco cerveza vino
 detergente suavizante lejía friegasuelos lavavajillas limpiador estropajo bayeta papel higiénico cocina servilletas
 bolsas basura film aluminio pañales toallitas champú gel jabón desodorante pasta dientes cepillo compresas maquinillas
-comida perro gato pilas`.split(/\s+/).filter(Boolean);
+comida perro gato pilas`.split(/\s+/).filter(Boolean).slice(0, +process.env.LIDL_MAX || undefined);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Se usa curl: la web de Lidl no responde bien al cliente HTTP de Node
@@ -30,7 +30,7 @@ async function search(q) {
     try {
       const out = execFileSync('curl', ['-s', '--compressed', '--max-time', '40', '-A', UA, '-H', 'Accept: application/json', '-H', 'Accept-Language: es-ES', API + encodeURIComponent(q)], { maxBuffer: 200 * 1024 * 1024 });
       return JSON.parse(out.toString()).items || [];
-    } catch {}
+    } catch (e) { console.log(`Fallo buscando "${q}": ${String(e.message || e).slice(0, 200)}`); }
     await sleep(2000 * (i + 1));
   }
   return [];
