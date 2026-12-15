@@ -8,22 +8,20 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          curl -s -A "$UA" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=2&offset=0&q=leche" > a.json
-          curl -s -A "$UA" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=1000&offset=0" > b.json
+          S="https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=40&offset=0"
+          for q in platano pollo aceite yogur detergente; do curl -s -A "$UA" "$S&q=$q" > q_$q.json; done
+          for p in c/frescos-frutas-y-verduras/s10089404 c/alimentacion/s10068374 c/megaprecios-lidl-compara-articulos-calidad-precio/s10089417 c/descubre-nuevas-ofertas-cada-semana-folletos-lidl/s10087402 c/frescos-carne/s10089402; do
+            f=$(echo $p | tr '/' '_'); curl -sL -A "$UA" "https://www.lidl.es/$p" > $f.html; done
           python3 - <<'PY'
-          import json
-          a=json.load(open('a.json')); print('TOPKEYS',list(a.keys()))
-          print('FACETS', json.dumps(a.get('facets'),ensure_ascii=False)[:3000])
-          it=a['items'][0]; print('ITEM', json.dumps(it,ensure_ascii=False)[:6000])
-          b=json.load(open('b.json')); items=b['items']; print('N',len(items))
-          from collections import Counter
-          c=Counter(); off=0
-          for x in items:
-              g=x.get('gridbox',{}).get('data',{})
-              c[g.get('category') or g.get('wonCategoryPrimary') or '?']+=1
-              pr=g.get('price',{})
-              if pr.get('oldPrice') or pr.get('discount'): off+=1
-          print('CATS',c.most_common(60)); print('OFFERS',off)
-          for x in items[:400:40]:
-              g=x['gridbox']['data']; print('EX', g.get('fullTitle'), '|', json.dumps(g.get('price'),ensure_ascii=False)[:400], '|', g.get('category'), '|', json.dumps(g.get('ribbons'),ensure_ascii=False)[:200], '|', json.dumps(g.get('stockAvailability'),ensure_ascii=False)[:150])
+          import json,glob,re
+          for f in sorted(glob.glob('q_*.json')):
+              a=json.load(open(f)); its=a.get('items',[])
+              print('Q',f,a.get('numFound'),[ (i['gridbox']['data'].get('fullTitle'), i['gridbox']['data'].get('price',{}).get('price'), i['gridbox']['data'].get('category','')[:50]) for i in its[:8]])
+          for f in sorted(glob.glob('*.html')):
+              h=open(f,errors='ignore').read()
+              print('PAGE',f,len(h),'fullTitle:',h.count('fullTitle'),'price":',h.count('"price"'),'gridbox',h.count('gridbox'))
+              print('  apis', sorted(set(re.findall(r'/q/api/[a-zA-Z0-9_/?=&.%-]{0,160}',h)))[:15])
+              print('  cats', sorted(set(re.findall(r'category[._]id[=:"\s]*([0-9]{6,})',h)))[:15])
+              print('  titles', re.findall(r'fullTitle&quot;:&quot;(.{0,60}?)&quot;',h)[:10], re.findall(r'"fullTitle":"(.{0,60}?)"',h)[:10])
+              print('  links', sorted(set(re.findall(r'href="(/[a-z]/[^"]{3,90})"',h)))[:60])
           PY
