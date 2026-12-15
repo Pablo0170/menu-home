@@ -216,3 +216,21 @@ details.aisle summary small{display:block}
 .ing li.alt button.main{background:var(--green);border-color:var(--green);color:var(--bg)}
 .ing li.gone{opacity:.6}
 .ing li.alt b{white-space:normal;display:block}.ing li.alt small{overflow-wrap:anywhere}
+
+.alt-btn{margin-bottom:12px;min-height:50px;font-size:17px}
+.chips.cats{margin:0 0 12px}
+.pickl li{align-items:center}
+.pickl li small{display:block;color:var(--soft);font-size:13px}
+.pickl li b{white-space:normal}
+.choose{flex:none;min-height:44px;padding:6px 14px;border-radius:12px;border:0;background:var(--green);color:var(--bg);font-weight:900}
+.ing li.alt .choose{background:var(--green);color:var(--bg);border:0}
+#myList{margin-top:14px}
+.meal.mine{border:2px solid var(--gold)}
+.ed label,.ed .lbl{display:block;font-weight:800;margin:14px 0 6px}
+.ed label input,.ed textarea{display:block;width:100%;margin-top:6px;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px;font-weight:500}
+.ed .chips{margin-top:0}
+.ed .big{margin-top:18px}
+.qty{display:flex;align-items:center;gap:4px}
+.qty input{width:64px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:4px 8px;font-size:16px;text-align:right}
+.qty span{font-size:13px;color:var(--soft);min-width:20px}
+@media (max-width:760px){.tabs button{padding:6px 4px;font-size:12px}}

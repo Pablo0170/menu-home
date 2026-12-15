@@ -27,6 +27,35 @@ const TURNOS = ['desayuno', 'comida', 'cena'];
 const TURNO_TXT = { desayuno: 'Desayuno', comida: 'Comida', cena: 'Cena' };
 const TAG_TXT = { rapida: 'Rápida', saludable: 'Saludable', tiempo: 'De cuchara', economica: 'Económica' };
 const R = Object.fromEntries(RECETAS.map(r => [r.id, r]));
+// Platos creados por la familia ("Mis platos"). Sus ingredientes son productos concretos del súper (p:<id>) o texto libre (t:<nombre>)
+let MY = (() => { try { return JSON.parse(localStorage.getItem('mc.myrecipes')) || []; } catch { return []; } })();
+function syncMy() {
+  for (const r of MY) {
+    R[r.id] = r;
+    for (const g of r.g || []) {
+      if (g.pid) INGR['p:' + g.pid] = { n: g.n, u: g.u, s: [], m: [], pid: g.pid };
+      else INGR['t:' + g.n] = { n: g.n, u: 'ud', s: [], m: [], free: 1 };
+    }
+    r.i = (r.g || []).map(g => [g.pid ? 'p:' + g.pid : 't:' + g.n, g.q]);
+  }
+}
+syncMy();
+const allRecipes = () => [...RECETAS, ...MY];
+const CATS = [['pollo', 'Pollo'], ['carne', 'Carne'], ['pescado', 'Pescado'], ['verduras', 'Verduras'], ['legumbres', 'Legumbres'], ['pasta', 'Pasta y arroz'], ['huevos', 'Huevos'], ['mios', 'Mis platos']];
+const CAT_ICON = { pollo: '🍗', carne: '🥩', pescado: '🐟', verduras: '🥦', legumbres: '🫘', pasta: '🍝', huevos: '🍳', mios: '⭐', desayuno: '☕' };
+function catOf(r) {
+  if (r.c) return r.c;
+  if (r.t.includes('desayuno')) return 'desayuno';
+  const keys = r.i.map(([k]) => k);
+  if (keys.some(k => ['pechuga', 'muslos', 'pollotroz', 'pavo'].includes(k))) return 'pollo';
+  const ks = kinds(r);
+  if (ks.has('pescado')) return 'pescado';
+  if (ks.has('carne') || ks.has('cerdo')) return keys.slice(0, 2).some(k => INGR[k].k) ? 'carne' : (['arroz', 'macarron', 'espagueti', 'fideos'].includes(keys[0]) ? 'pasta' : 'carne');
+  if (keys.some(k => ['lentejas', 'garbanzos', 'alubias'].includes(k))) return 'legumbres';
+  if (['arroz', 'macarron', 'espagueti', 'fideos', 'lasana', 'canelon'].includes(keys[0])) return 'pasta';
+  if (keys[0] === 'huevos' || r.i.some(([k, q]) => k === 'huevos' && q >= 1.5)) return 'huevos';
+  return 'verduras';
+}
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -58,6 +87,8 @@ function hasTerm(toks, nameN, term) {
 }
 function candidates(key) {
   if (pick[key]) return pick[key];
+  if (INGR[key].pid) { const p = byId(INGR[key].pid); return (pick[key] = p ? [p] : []); }
+  if (INGR[key].free) return (pick[key] = []);
   const ing = INGR[key];
   const subs = ing.s.map(norm);
   const pool = catalog.filter(p => subs.includes(norm(p.s)) || subs.includes(norm(p.a + ' ' + p.s)));
@@ -135,7 +166,8 @@ function dishCost(r, d) {
   for (const [k, q] of r.i) { if (skipPantry(k)) continue; const u = unitPrice(k); if (u) t += u * q * d; }
   return t;
 }
-function kinds(r) { return new Set(r.i.map(([k]) => INGR[k].k).filter(Boolean)); }
+const AISLE_KIND = { 'Carne': 'carne', 'Marisco y pescado': 'pescado' };
+function kinds(r) { return new Set(r.i.map(([k]) => INGR[k].k || (INGR[k].pid && AISLE_KIND[byId(INGR[k].pid)?.a])).filter(Boolean)); }
 function mainOf(r) { const k = r.i.find(([k]) => INGR[k].k); return k ? k[0] : r.i[0][0]; }
 function dietOk(r) {
   const ks = kinds(r);
@@ -143,15 +175,17 @@ function dietOk(r) {
   if (S.avoid.includes('cerdo') && ks.has('cerdo')) return false;
   if (S.avoid.includes('carne') && (ks.has('carne') || ks.has('cerdo'))) return false;
   if (S.ban?.[r.id]) return false; // "no nos gusta"
+  if (r.mine) return true; // los platos propios se respetan tal cual
   return r.i.every(([k]) => choices(k).length || INGR[k].b); // todo debe existir en el súper
 }
 
 // ---------------- Generar menú ----------------
-function poolFor(turn) { return RECETAS.filter(r => r.t.includes(turn) && dietOk(r)); }
+function poolFor(turn) { return [...RECETAS, ...MY.filter(r => r.inMenu !== false)].filter(r => r.t.includes(turn) && dietOk(r)); }
 function score(r, used, prevMain) {
   let s = Math.random() * 3;
   for (const st of S.styles) if (r.tags.includes(st)) s += 2.5;
   if (S.fav?.[r.id]) s += 4; // los favoritos salen más
+  if (r.mine) s += 3;        // y los platos de la familia también
   s -= (used[r.id] || 0) * 6;
   if (prevMain && mainOf(r) === prevMain) s -= 3;
   return s;
@@ -192,13 +226,16 @@ function fitBudget() {
     const all = plan.days.flatMap(d => d.meals).filter(m => !m.pin);
     const used = {}; plan.days.flatMap(d => d.meals).forEach(m => used[m.rid] = (used[m.rid] || 0) + 1);
     let best = null;
+    for (const lim of [1, 2]) { // primero sin repetir platos; si no hay forma, se permite repetir uno
+    if (best) break;
     for (const m of all) {
       const cur = dishCost(R[m.rid], m.d);
       for (const r of poolFor(m.turn)) {
-        if (r.id === m.rid || (used[r.id] || 0) >= 2) continue;
+        if (r.id === m.rid || (used[r.id] || 0) >= lim) continue;
         const saving = cur - dishCost(r, m.d);
         if (saving > 0.2 && (!best || saving > best.saving)) best = { m, r, saving };
       }
+    }
     }
     if (!best) return;
     best.m.rid = best.r.id;
@@ -310,7 +347,7 @@ function renderCompra() {
   const order = Object.keys(groups).sort((a, b) => a === 'No encontrado' ? 1 : b === 'No encontrado' ? -1 : a.localeCompare(b, 'es'));
   const row = it => {
     const b = it.best;
-    if (!b) return `<div class="item"><span></span><div><div class="nm missing">${esc(it.ing.n)}</div><div class="meta">No está hoy en el catálogo. Necesitas ${fmtQty(it.ing, it.need)}.</div></div><div></div></div>`;
+    if (!b) return `<div class="item"><span></span><div><div class="nm ${it.ing.free ? '' : 'missing'}">${esc(it.ing.n)}</div><div class="meta">${it.ing.free ? 'Apuntado por ti en tu plato, sin producto del súper' : `No está hoy en el catálogo. Necesitas ${fmtQty(it.ing, it.need)}.`}</div></div><div>${it.ing.free ? '' : `<button class="swap" data-swap="${it.key}">Elegir</button>`}</div></div>`;
     const id = b.p.id, done = !!checked[id];
     return `<label class="item ${done ? 'done' : ''}">
       <input type="checkbox" data-check="${esc(id)}" ${done ? 'checked' : ''}>
@@ -377,10 +414,11 @@ function show(v) {
   if (v === 'compra') renderCompra();
   if (v === 'plan') renderPlan();
   if (v === 'super') renderSuper();
+  if (v === 'mios') renderMios();
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   window.scrollTo(0, 0);
 }
-const VIEWS = ['plan', 'menu', 'compra', 'super'];
+const VIEWS = ['plan', 'menu', 'compra', 'super', 'mios'];
 const storeName = id => !id ? '' : (STORES.find(s => s.id === id) || {}).name || 'Otra tienda';
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
 function saveS() { save('mc.settings', S); renderPlan(); updateCounts(); }
@@ -426,12 +464,7 @@ $('#v-menu').addEventListener('click', e => {
     S.fav ??= {}; if (S.fav[m.rid]) delete S.fav[m.rid]; else { S.fav[m.rid] = 1; toast('Favorito: saldrá más a menudo'); }
     save('mc.settings', S);
   }
-  else if (b.dataset.act === 'cambiar') {
-    const used = {}; plan.days.flatMap(d => d.meals).forEach(x => used[x.rid] = (used[x.rid] || 0) + 1);
-    const r = choose(m.turn, used, null, m.rid);
-    if (!r) return toast('No hay otra receta para este turno');
-    m.rid = r.id; m.pin = false; toast(`Cambiado por: ${r.n}`);
-  }
+  else if (b.dataset.act === 'cambiar') return openChooser(di, mi, 'todos');
   save('mc.plan', plan); renderMenu(); updateCounts();
 });
 
@@ -617,6 +650,123 @@ $('#customForm').addEventListener('submit', e => {
   addExtra({ pid: prod.id, n, p, store, f: prod.f });
   $('#cuName').value = ''; $('#cuPrice').value = ''; toast('Guardado y añadido a la lista'); renderSuper();
 });
+
+// ---------------- Elegir otro plato para una comida ----------------
+function openChooser(di, mi, cat) {
+  const m = plan.days[di].meals[mi];
+  const list = allRecipes().filter(r => r.id !== m.rid && !S.ban?.[r.id] && (m.turn === 'desayuno' ? r.t.includes('desayuno') : !r.t.includes('desayuno') || r.t.length > 1))
+    .filter(r => cat === 'todos' || (cat === 'mios' ? r.mine : catOf(r) === cat))
+    .map(r => ({ r, c: dishCost(r, m.d), fit: r.t.includes(m.turn) }))
+    .sort((a, b) => (!!S.fav?.[b.r.id] - !!S.fav?.[a.r.id]) || (b.fit - a.fit) || a.c - b.c);
+  const cats = m.turn === 'desayuno' ? [] : [['todos', 'Todos'], ...CATS];
+  $('#sheetBody').innerHTML = `<div class="sh-top"><h2>${esc(plan.days[di].name)}: ¿qué ${m.turn === 'cena' ? 'cenamos' : m.turn === 'comida' ? 'comemos' : 'desayunamos'}?</h2><button class="close" data-close aria-label="Cerrar">×</button></div>
+    <button class="big alt-btn" data-surprise="${di}-${mi}">Sorpréndeme con otro plato</button>
+    ${cats.length ? `<div class="chips cats">${cats.map(([k, t]) => `<button data-ccat="${k}" data-meal="${di}-${mi}" aria-pressed="${k === cat}">${CAT_ICON[k] ? CAT_ICON[k] + ' ' : ''}${t}</button>`).join('')}</div>` : ''}
+    <ul class="ing pickl">${list.map(x => `<li><div><b>${S.fav?.[x.r.id] ? '♥ ' : ''}${esc(x.r.n)}</b><small>${CAT_ICON[catOf(x.r)] || ''} ${x.r.min ? x.r.min + ' min · ' : ''}${eur(x.c)} para ${m.d}${x.fit ? '' : ' · suele ser de ' + (x.r.t[0])}</small></div>
+      <button class="choose" data-choose="${esc(x.r.id)}" data-meal="${di}-${mi}">Elegir</button></li>`).join('') || `<li>${cat === 'mios' ? 'Aún no has creado platos. Hazlo en la pestaña “Mis platos”.' : 'No hay platos de este tipo.'}</li>`}</ul>
+    <button class="more" data-go-mios>+ Crear un plato nuevo en “Mis platos”</button>`;
+  const dlg = $('#sheet'); if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+  $('#sheetBody').scrollTop = 0;
+}
+$('#sheet').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const meal = t.dataset.meal?.split('-').map(Number);
+  if (t.dataset.ccat) return openChooser(meal[0], meal[1], t.dataset.ccat);
+  if (t.dataset.choose) {
+    const m = plan.days[meal[0]].meals[meal[1]]; m.rid = t.dataset.choose; m.pin = true;
+    save('mc.plan', plan); $('#sheet').close(); renderMenu(); updateCounts(); toast(`Elegido: ${R[m.rid].n} (fijado)`);
+  }
+  if (t.dataset.surprise) {
+    const [di, mi] = t.dataset.surprise.split('-').map(Number); const m = plan.days[di].meals[mi];
+    const used = {}; plan.days.flatMap(d => d.meals).forEach(x => used[x.rid] = (used[x.rid] || 0) + 1);
+    const r = choose(m.turn, used, null, m.rid); if (!r) return toast('No hay otra receta para este turno');
+    m.rid = r.id; m.pin = false; save('mc.plan', plan); $('#sheet').close(); renderMenu(); updateCounts(); toast(`Cambiado por: ${r.n}`);
+  }
+  if ('goMios' in t.dataset) { $('#sheet').close(); show('mios'); openEditor(null); }
+});
+
+// ---------------- Mis platos ----------------
+const saveMy = () => { save('mc.myrecipes', MY.map(({ i, ...r }) => r)); syncMy(); for (const k in pick) if (k.startsWith('p:') || k.startsWith('t:')) delete pick[k]; };
+function renderMios() {
+  $('#myList').innerHTML = MY.length ? MY.map((r, i) => `<article class="meal mine">
+    <div class="mh"><span class="turn">${CAT_ICON[r.c] || '⭐'} ${esc((CATS.find(c => c[0] === r.c) || [, 'Plato'])[1])} · ${r.t.map(t => TURNO_TXT[t]).join(' y ')}</span><span>${eur(dishCost(r, S.diners))} para ${S.diners}</span></div>
+    <h3>${esc(r.n)}</h3>
+    <p class="hint">${r.g.map(g => esc(g.n)).join(', ') || 'Sin ingredientes'}</p>
+    <label class="switch"><input type="checkbox" data-inmenu="${i}" ${r.inMenu !== false ? 'checked' : ''}><span>Que salga en los menús de la semana</span></label>
+    <div class="acts"><button class="main" data-edit="${i}">Editar</button><button data-del="${i}">Borrar</button></div></article>`).join('')
+    : '<p class="empty">Aún no tienes platos propios. Crea el primero: elige sus productos de Mercadona y la app calculará su precio.</p>';
+}
+let draft = null;
+function openEditor(idx) {
+  const r = idx === null ? null : MY[idx];
+  draft = r ? JSON.parse(JSON.stringify({ ...r, i: undefined })) : { id: 'u' + Date.now().toString(36), n: '', t: ['comida'], c: 'carne', min: 30, tags: [], g: [], p: [], mine: true, inMenu: true };
+  draft.idx = idx;
+  drawEditor();
+  const dlg = $('#sheet'); if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+}
+function drawEditor() {
+  const d = draft;
+  $('#sheetBody').innerHTML = `<div class="sh-top"><h2>${d.idx === null ? 'Nuevo plato' : 'Editar plato'}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>
+    <form id="edForm" class="ed">
+      <label>Nombre del plato<input id="edName" value="${esc(d.n)}" placeholder="Ej. Cocido de la abuela" required></label>
+      <span class="lbl">¿Cuándo se come?</span>
+      <div class="chips">${['desayuno', 'comida', 'cena'].map(t => `<button type="button" data-edt="${t}" aria-pressed="${d.t.includes(t)}">${TURNO_TXT[t]}</button>`).join('')}</div>
+      <span class="lbl">Tipo de plato</span>
+      <div class="chips">${CATS.filter(c => c[0] !== 'mios').map(([k, t]) => `<button type="button" data-edc="${k}" aria-pressed="${d.c === k}">${CAT_ICON[k]} ${t}</button>`).join('')}</div>
+      <label>Minutos de preparación<input id="edMin" type="text" inputmode="numeric" value="${d.min || ''}"></label>
+      <span class="lbl">Ingredientes (cantidad por persona)</span>
+      <ul class="ing">${d.g.map((g, i) => `<li class="alt">${g.img ? `<img src="${esc(g.img)}" alt="" width="48" height="48">` : '<span></span>'}<div><b>${esc(g.n)}</b><small>${g.pid ? 'Mercadona' : 'Sin producto del súper'}</small></div>
+        <div class="qty"><input data-gq="${i}" type="text" inputmode="decimal" value="${g.q}" aria-label="Cantidad por persona"><span>${g.u}</span><button type="button" class="del" data-gdel="${i}" aria-label="Quitar">×</button></div></li>`).join('') || '<li class="hint">Busca abajo y toca un producto para añadirlo.</li>'}</ul>
+      <div class="add"><input id="edSearch" placeholder="Buscar producto: pollo, garbanzos, chorizo…" autocomplete="off"><button type="button" id="edFree">Sin producto</button></div>
+      <ul class="ing" id="edResults"></ul>
+      <label>Cómo se hace (un paso por línea, opcional)<textarea id="edSteps" rows="4">${esc((d.p || []).join('\n'))}</textarea></label>
+      <button class="big" type="submit">Guardar plato</button>
+    </form>`;
+}
+function edResults() {
+  const q = norm($('#edSearch').value.trim()); if (q.length < 2) { $('#edResults').innerHTML = ''; return; }
+  const qw = words(q);
+  const res = catalog.filter(p => covers(words(p.n + ' ' + p.s), qw))
+    .map(p => [near(words(p.n)[0] || '', qw[0]) ? 0 : 1, p]).sort((a, b) => a[0] - b[0] || a[1].p - b[1].p).slice(0, 10).map(x => x[1]);
+  $('#edResults').innerHTML = res.map(p => `<li class="alt">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" width="48" height="48">` : '<span></span>'}<div><b>${esc(p.n)}</b><small>${esc(p.f)} · ${eur(p.p)}</small></div><button type="button" class="choose" data-gadd="${esc(p.id)}">Añadir</button></li>`).join('') || '<li class="hint">Sin resultados. Puedes añadirlo “Sin producto”.</li>';
+}
+function readDraftInputs() {
+  if (!$('#edName')) return;
+  draft.n = $('#edName').value.trim(); draft.min = parseInt($('#edMin').value) || null;
+  draft.p = $('#edSteps').value.split('\n').map(x => x.trim()).filter(Boolean);
+  $$('[data-gq]').forEach(inp => { const v = parseFloat(inp.value.replace(',', '.')); if (v > 0) draft.g[+inp.dataset.gq].q = v; });
+}
+$('#sheetBody').addEventListener('input', e => { if (e.target.id === 'edSearch') edResults(); });
+$('#sheetBody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !draft || !$('#edForm')) return;
+  if (b.dataset.edt) { readDraftInputs(); const t = toggle(draft.t, b.dataset.edt); if (t.length) draft.t = ['desayuno', 'comida', 'cena'].filter(x => t.includes(x)); drawEditor(); }
+  if (b.dataset.edc) { readDraftInputs(); draft.c = b.dataset.edc; drawEditor(); }
+  if (b.dataset.gdel) { readDraftInputs(); draft.g.splice(+b.dataset.gdel, 1); drawEditor(); }
+  if (b.dataset.gadd) {
+    readDraftInputs(); const p = byId(b.dataset.gadd); if (!p) return;
+    draft.g.push({ pid: p.id, n: p.n, u: p.u, img: p.img || null, q: p.u === 'ud' ? 1 : 100 });
+    drawEditor(); toast('Añadido. Ajusta la cantidad por persona');
+  }
+  if (b.id === 'edFree') {
+    readDraftInputs(); const v = ($('#edSearch')?.value || '').trim(); if (!v) return toast('Escribe primero el nombre del ingrediente');
+    draft.g.push({ n: v, u: 'ud', q: 1 }); drawEditor();
+  }
+});
+$('#sheetBody').addEventListener('submit', e => {
+  if (e.target.id !== 'edForm') return; e.preventDefault(); readDraftInputs();
+  if (!draft.n) return toast('Ponle un nombre al plato');
+  const { idx, ...r } = draft;
+  if (idx === null) MY.push(r); else MY[idx] = r;
+  saveMy(); $('#sheet').close(); renderMios(); toast(r.inMenu !== false ? 'Plato guardado. Saldrá en los menús' : 'Plato guardado'); draft = null;
+});
+$('#sheet').addEventListener('close', () => { draft = null; });
+$('#newDish').addEventListener('click', () => openEditor(null));
+$('#myList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.edit) openEditor(+b.dataset.edit);
+  if (b.dataset.del) { const r = MY[+b.dataset.del]; MY.splice(+b.dataset.del, 1); saveMy(); renderMios(); toast(`Borrado: ${r.n}`); }
+});
+$('#myList').addEventListener('change', e => { const i = e.target.dataset.inmenu; if (i === undefined) return; MY[+i].inMenu = e.target.checked; saveMy(); });
 
 // ---------------- Arranque ----------------
 async function loadCatalogs() {

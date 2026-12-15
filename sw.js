@@ -1,5 +1,5 @@
 // Funciona sin conexión: guarda la app y el último catálogo descargado.
-const V = 'menu-casa-v6';
+const V = 'menu-casa-v7';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'recetas.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
