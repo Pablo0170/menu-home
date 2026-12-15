@@ -4,7 +4,8 @@
 const STORES = [
 // menu: sirve para las recetas (catálogo completo) · los demás solo se ven en la pestaña Súper
   { id: 'mercadona', name: 'Mercadona', file: 'data/mercadona.json', ready: true, menu: true },
-  { id: 'lidl', name: 'Lidl', file: 'data/lidl.json', ready: true, menu: false },
+  // Lidl bloquea la descarga automática de su web: se apuntan a mano sus ofertas
+  { id: 'lidl', name: 'Lidl', ready: true, menu: false, link: 'https://www.lidl.es/c/store/ofertas-semanales/a10089449' },
   { id: 'dia', name: 'Dia', ready: false },
   { id: 'carrefour', name: 'Carrefour', ready: false },
 ];
@@ -460,6 +461,7 @@ let supStore = 'mercadona', supFilter = 'all', supOpen = {}, supLimit = 120;
 async function getCat(id) {
   if (cats[id]) return cats[id];
   const s = STORES.find(x => x.id === id);
+  if (!s.file) return (cats[id] = { products: [], count: 0, name: s.name, link: s.link, nofile: true });
   try { const r = await fetch(s.file, { cache: 'no-cache' }); if (!r.ok) throw 0; cats[id] = await r.json(); }
   catch { cats[id] = { products: [], count: 0, failed: true }; }
   return cats[id];
@@ -477,17 +479,24 @@ async function renderSuper() {
   $('#storePick').innerHTML = STORES.filter(s => s.ready).map(s => `<button role="radio" data-sp="${s.id}" aria-checked="${s.id === supStore}">${esc(s.name)}</button>`).join('');
   $$('#supFilter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === supFilter)));
   const c = await getCat(supStore);
+  $('#cuStore').value = supStore;
+  $('#supFilter').hidden = !!c.nofile;
   const q = norm($('#q').value.trim());
-  let list = supFilter === 'mine' ? custom.filter(p => p.store === supStore || supStore === 'mercadona' && !p.store) : c.products;
+  let list = (supFilter === 'mine' || c.nofile) ? custom.filter(p => p.store === supStore) : c.products;
   if (supFilter === 'offers') list = list.filter(p => p.o || p.lp);
   if (q) {
     const qw = words(q);
     list = list.filter(p => covers(words(p.n + ' ' + p.s), qw))
       .map(p => [near(words(p.n)[0] || '', qw[0]) ? 0 : 1, p]).sort((x, y) => x[0] - y[0] || x[1].p - y[1].p).map(x => x[1]);
   }
+  if (c.nofile) {
+    $('#supInfo').innerHTML = `${esc(c.name)} no permite descargar sus productos y precios de forma automática. Mira sus <a href="${esc(c.link)}" target="_blank" rel="noopener">ofertas de la semana en su web</a> y apunta abajo las que te interesen con su precio: quedan guardadas aquí.`;
+    $('#supList').innerHTML = list.length ? `<section class="aisle"><h2><span>Tus productos de ${esc(c.name)}</span></h2>${list.map(p => prodRow(p, supStore)).join('')}</section>` : '';
+    return;
+  }
   const info = c.failed ? 'No se ha podido cargar este supermercado.' :
     `${c.count.toLocaleString('es-ES')} productos de ${esc(c.name || storeName(supStore))}, precios del ${new Date(c.updated).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}.` +
-    (c.partial ? ' Lidl solo publica en su web parte de lo que vende en tienda y sus ofertas de la semana.' : '');
+    '';
   $('#supInfo').textContent = info;
   if (q || supFilter !== 'all') {
     const shown = list.slice(0, supLimit);
@@ -516,7 +525,7 @@ $('#supList').addEventListener('click', async e => {
   const i = extras.findIndex(x => x.pid === id);
   if (i >= 0) { extras.splice(i, 1); save('mc.extras', extras); toast('Quitado de la lista'); }
   else {
-    const p = (supFilter === 'mine' ? custom : (await getCat(st)).products).find(x => x.id === id); if (!p) return;
+    const p = custom.find(x => x.id === id) || (await getCat(st)).products.find(x => x.id === id); if (!p) return;
     addExtra({ pid: p.id, n: p.n, p: p.p, store: p.store || st, f: p.f, url: p.url }); toast('Añadido a la lista de la compra');
   }
   b.classList.toggle('on', i < 0); b.textContent = i < 0 ? '✓' : '+'; updateCounts();
