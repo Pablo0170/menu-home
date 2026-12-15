@@ -8,17 +8,22 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          for u in \
-            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&offset=0" \
-            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&offset=0&q=leche" \
-            "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=3&category.id=10068374" \
-            "https://www.lidl.es/" \
-            "https://www.lidl.es/c/ofertas/s10017937" \
-            "https://www.lidl.es/es/ofertas" \
-            "https://www.lidl.es/q/api/offers" \
-            "https://www.lidl.es/sitemap.xml" ; do
-            echo "=================== $u"
-            curl -sL -A "$UA" -H "Accept-Language: es-ES" -o /tmp/o -w "HTTP %{http_code} %{content_type} %{size_download} final=%{url_effective}\n" "$u"
-            head -c 1500 /tmp/o | tr '\n' ' '; echo
-            grep -o 'href="[^"]*\(oferta\|/c/\|/h/\)[^"]*"' /tmp/o | sort -u | head -40
-          done
+          curl -s -A "$UA" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=2&offset=0&q=leche" > a.json
+          curl -s -A "$UA" "https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=1000&offset=0" > b.json
+          python3 - <<'PY'
+          import json
+          a=json.load(open('a.json')); print('TOPKEYS',list(a.keys()))
+          print('FACETS', json.dumps(a.get('facets'),ensure_ascii=False)[:3000])
+          it=a['items'][0]; print('ITEM', json.dumps(it,ensure_ascii=False)[:6000])
+          b=json.load(open('b.json')); items=b['items']; print('N',len(items))
+          from collections import Counter
+          c=Counter(); off=0
+          for x in items:
+              g=x.get('gridbox',{}).get('data',{})
+              c[g.get('category') or g.get('wonCategoryPrimary') or '?']+=1
+              pr=g.get('price',{})
+              if pr.get('oldPrice') or pr.get('discount'): off+=1
+          print('CATS',c.most_common(60)); print('OFFERS',off)
+          for x in items[:400:40]:
+              g=x['gridbox']['data']; print('EX', g.get('fullTitle'), '|', json.dumps(g.get('price'),ensure_ascii=False)[:400], '|', g.get('category'), '|', json.dumps(g.get('ribbons'),ensure_ascii=False)[:200], '|', json.dumps(g.get('stockAvailability'),ensure_ascii=False)[:150])
+          PY
