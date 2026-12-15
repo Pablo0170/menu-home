@@ -85,18 +85,25 @@ function conv(ing, p, need) {
   }
   return amount / p.q;
 }
+// Productos que se pueden usar: sin los marcados "no está en mi tienda"; si se eligió uno a mano, solo ese
+const byId = id => catalog.find(p => p.id === id);
+function choices(key) {
+  const o = S.over?.[key] && byId(S.over[key]);
+  if (o && !S.hidden?.[o.id]) return [o];
+  return candidates(key).filter(p => !S.hidden?.[p.id]);
+}
+function packsFor(key, p, need) { const f = conv(INGR[key], p, need); return f === null ? 1 : Math.max(1, Math.ceil(f - 1e-6)); }
 function unitPrice(key) { // € por unidad de receta con el producto más barato por unidad
-  const c = candidates(key); if (!c.length) return null;
+  const c = choices(key); if (!c.length) return null;
   let best = Infinity;
-  for (const p of c) best = Math.min(best, p.p * conv(INGR[key], p, 1));
+  for (const p of c) { const f = conv(INGR[key], p, 1); best = Math.min(best, f === null ? p.p / 10 : p.p * f); }
   return best;
 }
 function bestFor(key, need) { // producto que sale más barato para la cantidad total que hace falta
-  const c = candidates(key); if (!c.length) return null;
+  const c = choices(key); if (!c.length) return null;
   let best = null;
   for (const p of c) {
-    const frac = conv(INGR[key], p, need);
-    const packs = Math.max(1, Math.ceil(frac - 1e-6));
+    const packs = packsFor(key, p, need);
     const cost = packs * p.p;
     if (!best || cost < best.cost - 0.001 || (Math.abs(cost - best.cost) < 0.001 && p.p < best.p.p)) best = { p, packs, cost };
   }
@@ -135,7 +142,8 @@ function dietOk(r) {
   if (S.avoid.includes('pescado') && ks.has('pescado')) return false;
   if (S.avoid.includes('cerdo') && ks.has('cerdo')) return false;
   if (S.avoid.includes('carne') && (ks.has('carne') || ks.has('cerdo'))) return false;
-  return r.i.every(([k]) => candidates(k).length || INGR[k].b); // todo debe existir en el súper
+  if (S.ban?.[r.id]) return false; // "no nos gusta"
+  return r.i.every(([k]) => choices(k).length || INGR[k].b); // todo debe existir en el súper
 }
 
 // ---------------- Generar menú ----------------
@@ -143,6 +151,7 @@ function poolFor(turn) { return RECETAS.filter(r => r.t.includes(turn) && dietOk
 function score(r, used, prevMain) {
   let s = Math.random() * 3;
   for (const st of S.styles) if (r.tags.includes(st)) s += 2.5;
+  if (S.fav?.[r.id]) s += 4; // los favoritos salen más
   s -= (used[r.id] || 0) * 6;
   if (prevMain && mainOf(r) === prevMain) s -= 3;
   return s;
@@ -276,6 +285,7 @@ function renderMenu() {
             <button class="main" data-act="ver" data-meal="${di}-${mi}">Receta</button>
             <button data-act="cambiar" data-meal="${di}-${mi}">Cambiar</button>
             <button data-act="fijar" data-meal="${di}-${mi}" aria-pressed="${m.pin}" title="Fijar para que no cambie al crear otro menú">${m.pin ? 'Fijado' : 'Fijar'}</button>
+            <button class="fav" data-act="fav" data-meal="${di}-${mi}" aria-pressed="${!!S.fav?.[r.id]}" aria-label="Plato favorito">${S.fav?.[r.id] ? '♥' : '♡'}</button>
           </div>
         </div>
       </article>`;
@@ -307,7 +317,7 @@ function renderCompra() {
       <div><div class="nm">${b.packs} × <a href="${esc(b.p.url)}" target="_blank" rel="noopener">${esc(b.p.n)}</a>${b.p.o ? '<span class="offer">Ha bajado</span>' : ''}</div>
       <div class="meta">${esc(b.p.f)} · ${eur(b.p.p)} c/u · necesitas ${fmtQty(it.ing, it.need)}</div>
       <div class="meta">Para: ${esc(it.dishes.slice(0, 3).join(', '))}${it.dishes.length > 3 ? ` y ${it.dishes.length - 3} más` : ''}</div></div>
-      <div class="pr">${eur(b.cost)}${b.p.o ? `<s>${eur(b.p.o * b.packs)}</s>` : ''}</div></label>`;
+      <div class="pr">${eur(b.cost)}${b.p.o ? `<s>${eur(b.p.o * b.packs)}</s>` : ''}<button class="swap" data-swap="${it.key}">Cambiar</button></div></label>`;
   };
   let html = order.map(g => {
     const sum = groups[g].reduce((a, it) => a + (it.best?.cost || 0), 0);
@@ -350,7 +360,11 @@ function openRecipe(di, mi) {
     <h3>Ingredientes</h3>
     <ul class="ing">${r.i.map(([k, q]) => { const p = chosen[k]; return `<li><div>${esc(INGR[k].n)}<small>${p ? esc(p.n) + ' · ' + esc(p.f) : 'No encontrado en el súper'}</small></div><b>${fmtQty(INGR[k], q * m.d)}</b></li>`; }).join('')}</ul>
     <h3>Preparación</h3>
-    <ol class="steps">${r.p.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`;
+    <ol class="steps">${r.p.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    <div class="acts sheet-acts">
+      <button data-rfav="${r.id}" aria-pressed="${!!S.fav?.[r.id]}">${S.fav?.[r.id] ? '♥ Favorito' : '♡ Marcar como favorito'}</button>
+      <button data-rban="${r.id}" data-meal="${di}-${mi}">No nos gusta, no proponerlo</button>
+    </div>`;
   const dlg = $('#sheet');
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
 }
@@ -408,6 +422,10 @@ $('#v-menu').addEventListener('click', e => {
   if (b.closest('.step')) { m.d = Math.max(1, Math.min(12, m.d + (b.textContent === '+' ? 1 : -1))); }
   else if (b.dataset.act === 'ver') return openRecipe(di, mi);
   else if (b.dataset.act === 'fijar') m.pin = !m.pin;
+  else if (b.dataset.act === 'fav') {
+    S.fav ??= {}; if (S.fav[m.rid]) delete S.fav[m.rid]; else { S.fav[m.rid] = 1; toast('Favorito: saldrá más a menudo'); }
+    save('mc.settings', S);
+  }
   else if (b.dataset.act === 'cambiar') {
     const used = {}; plan.days.flatMap(d => d.meals).forEach(x => used[x.rid] = (used[x.rid] || 0) + 1);
     const r = choose(m.turn, used, null, m.rid);
@@ -443,7 +461,55 @@ $('#copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); toast('Lista copiada. Pégala en WhatsApp o en Notas'); }
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); toast('Lista copiada'); } catch { toast('No se pudo copiar'); } ta.remove(); }
 });
-$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target.id === 'sheet') $('#sheet').close(); });
+$('#sheet').addEventListener('click', e => {
+  if (e.target.closest('[data-close]') || e.target.id === 'sheet') return $('#sheet').close();
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.rfav) { S.fav ??= {}; const id = t.dataset.rfav; if (S.fav[id]) delete S.fav[id]; else S.fav[id] = 1; save('mc.settings', S); t.setAttribute('aria-pressed', String(!!S.fav[id])); t.textContent = S.fav[id] ? '♥ Favorito' : '♡ Marcar como favorito'; renderMenu(); }
+  if (t.dataset.rban) {
+    S.ban ??= {}; S.ban[t.dataset.rban] = 1; save('mc.settings', S);
+    const [di, mi] = t.dataset.meal.split('-').map(Number); const m = plan.days[di].meals[mi];
+    const used = {}; plan.days.flatMap(d => d.meals).forEach(x => used[x.rid] = (used[x.rid] || 0) + 1);
+    const r = choose(m.turn, used, null, m.rid); if (r) { m.rid = r.id; m.pin = false; save('mc.plan', plan); }
+    $('#sheet').close(); renderMenu(); updateCounts(); toast(r ? `No se volverá a proponer. Cambiado por: ${r.n}` : 'No se volverá a proponer');
+  }
+  if (t.dataset.pick) { S.over ??= {}; S.over[t.dataset.key] = t.dataset.pick; save('mc.settings', S); $('#sheet').close(); renderCompra(); toast('Producto cambiado'); }
+  if (t.dataset.auto) { delete S.over[t.dataset.auto]; save('mc.settings', S); $('#sheet').close(); renderCompra(); }
+  if (t.dataset.hide) {
+    S.hidden ??= {}; S.hidden[t.dataset.hide] = 1; if (S.over?.[t.dataset.key] === t.dataset.hide) delete S.over[t.dataset.key];
+    save('mc.settings', S); openSwap(t.dataset.key); renderCompra(); toast('Apuntado: no está en tu tienda');
+  }
+  if (t.dataset.unhide) { delete S.hidden[t.dataset.unhide]; save('mc.settings', S); openSwap(t.dataset.key); renderCompra(); }
+});
+
+// Cambiar un producto de la cesta por otro parecido de verdad (misma búsqueda o misma sección)
+function openSwap(key) {
+  const shop = shopping(); const it = shop.items.find(x => x.key === key) || shop.pantry.find(x => x.key === key); if (!it) return;
+  const cur = it.best?.p;
+  const pool = new Map();
+  candidates(key).forEach(p => pool.set(p.id, p));
+  const subs = new Set([...candidates(key), cur].filter(Boolean).map(p => p.s));
+  catalog.filter(p => subs.has(p.s)).forEach(p => pool.set(p.id, p));
+  const alts = [...pool.values()].filter(p => p.id !== cur?.id)
+    .map(p => ({ p, packs: packsFor(key, p, it.need), match: candidates(key).includes(p) }))
+    .map(x => ({ ...x, cost: x.packs * x.p.p })).sort((a, b) => (b.match - a.match) || a.cost - b.cost);
+  const hiddenHere = [...pool.values()].filter(p => S.hidden?.[p.id]);
+  const row = x => `<li class="alt${S.hidden?.[x.p.id] ? ' gone' : ''}">${x.p.img ? `<img src="${esc(x.p.img)}" alt="" loading="lazy" width="48" height="48">` : '<span></span>'}
+    <div><b>${esc(x.p.n)}</b><small>${esc(x.p.f)} · ${x.packs} × ${eur(x.p.p)}${x.match ? '' : ' · parecido'}</small></div>
+    ${S.hidden?.[x.p.id] ? `<button data-unhide="${esc(x.p.id)}" data-key="${key}">Sí está</button>` : `<button class="main" data-pick="${esc(x.p.id)}" data-key="${key}">Elegir<br>${eur(x.cost)}</button>`}</li>`;
+  $('#sheetBody').innerHTML = `<div class="sh-top"><h2>Cambiar ${esc(INGR[key].n.toLowerCase())}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>
+    <p class="sheet-meta">Necesitas ${fmtQty(INGR[key], it.need)} para: ${esc(it.dishes.join(', '))}</p>
+    ${cur ? `<h3>Ahora en la lista</h3><ul class="ing"><li class="alt">${cur.img ? `<img src="${esc(cur.img)}" alt="" width="48" height="48">` : '<span></span>'}<div><b>${esc(cur.n)}</b><small>${esc(cur.f)} · ${it.best.packs} × ${eur(cur.p)}</small></div>
+      <button data-hide="${esc(cur.id)}" data-key="${key}">No está en mi tienda</button></li></ul>` : '<p class="missing">Ningún producto disponible: elige uno parecido.</p>'}
+    ${S.over?.[key] ? `<button class="more" data-auto="${key}">Volver a elegir automáticamente el más barato</button>` : ''}
+    <h3>Alternativas en Mercadona</h3>
+    <ul class="ing">${alts.filter(x => !S.hidden?.[x.p.id]).slice(0, 40).map(row).join('') || '<li>No hay alternativas en esta sección.</li>'}</ul>
+    ${hiddenHere.length ? `<h3>Marcados como “no está en mi tienda”</h3><ul class="ing">${hiddenHere.map(p => row({ p, packs: packsFor(key, p, it.need), match: true, cost: 0 })).join('')}</ul>` : ''}`;
+  const dlg = $('#sheet'); if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+}
+$('#buyList').addEventListener('click', e => {
+  const b = e.target.closest('[data-swap]'); if (!b) return;
+  e.preventDefault(); openSwap(b.dataset.swap);
+});
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v)) show(v); });
 
 // ---------------- Ya tengo en casa / apuntar ----------------

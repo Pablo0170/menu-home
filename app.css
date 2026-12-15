@@ -204,3 +204,15 @@ details.aisle summary small{display:block}
 .daypick button[style][aria-pressed=false]{border-color:var(--day)}
 .daypick button[style][aria-pressed=true]{background:var(--day);border-color:var(--day);color:#2a1d14}
 #storePick{display:flex}#storePick button{flex:1}
+
+.acts .fav{font-size:20px;min-width:44px;color:var(--red-ink)}
+.acts .fav[aria-pressed=true]{background:var(--bg);border-color:var(--red);color:var(--red)}
+.sheet-acts{margin-top:18px}
+.sheet-acts button[data-rfav][aria-pressed=true]{border-color:var(--red);color:var(--red-ink)}
+.swap{display:block;margin:6px 0 0 auto;min-height:34px;padding:4px 10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-weight:800;font-size:13px}
+.ing li.alt{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center}
+.ing li.alt img{width:48px;height:48px;border-radius:8px;object-fit:contain;background:#fff}
+.ing li.alt button{min-height:44px;padding:6px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-weight:800;font-size:14px;line-height:1.15}
+.ing li.alt button.main{background:var(--green);border-color:var(--green);color:var(--bg)}
+.ing li.gone{opacity:.6}
+.ing li.alt b{white-space:normal;display:block}.ing li.alt small{overflow-wrap:anywhere}
