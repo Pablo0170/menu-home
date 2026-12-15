@@ -3,6 +3,7 @@
 // Lidl no publica un catálogo completo: solo aparece lo que su web muestra (productos "En tienda"
 // y ofertas de la semana), así que el catálogo es parcial.
 import { writeFile, mkdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 
 const API = 'https://www.lidl.es/q/api/search?assortment=ES&locale=es_ES&version=v2.0.0&fetchsize=250&offset=0&q=';
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -23,11 +24,12 @@ bolsas basura film aluminio pañales toallitas champú gel jabón desodorante pa
 comida perro gato pilas`.split(/\s+/).filter(Boolean);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Se usa curl: la web de Lidl no responde bien al cliente HTTP de Node
 async function search(q) {
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(API + encodeURIComponent(q), { headers: { 'User-Agent': UA, 'Accept': 'application/json', 'Accept-Language': 'es-ES' }, signal: AbortSignal.timeout(25000) });
-      if (r.ok) return (await r.json()).items || [];
+      const out = execFileSync('curl', ['-s', '--compressed', '--max-time', '40', '-A', UA, '-H', 'Accept: application/json', '-H', 'Accept-Language: es-ES', API + encodeURIComponent(q)], { maxBuffer: 200 * 1024 * 1024 });
+      return JSON.parse(out.toString()).items || [];
     } catch {}
     await sleep(2000 * (i + 1));
   }
